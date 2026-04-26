@@ -49,6 +49,7 @@ func (h *Handler) GetPromotion(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "promotion not found"})
 		return
 	}
+	setLongEdgeCache(w)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"promotion": map[string]any{
 			"active": promo.Active,
@@ -84,6 +85,7 @@ func (h *Handler) GetStores(w http.ResponseWriter, r *http.Request) {
 			"is_active": isActive,
 		}
 	}
+	setLongEdgeCache(w)
 	writeJSON(w, http.StatusOK, map[string]any{"stores": storeMap})
 }
 
