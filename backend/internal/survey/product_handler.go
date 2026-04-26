@@ -4,7 +4,7 @@ import (
 	"net/http"
 )
 
-// GetProducts returns all products grouped by brand, with 15-minute cache.
+// GetProducts returns all products grouped by brand. Edge-cached via setLongEdgeCache.
 func (h *Handler) GetProducts(w http.ResponseWriter, r *http.Request) {
 	products, err := h.products.ListAllCached(r.Context())
 	if err != nil {
@@ -24,7 +24,7 @@ func (h *Handler) GetProducts(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	w.Header().Set("Cache-Control", "public, max-age=900") // 15 minutes
+	setLongEdgeCache(w)
 	writeJSON(w, http.StatusOK, map[string]any{"products": grouped})
 }
 
@@ -41,7 +41,7 @@ func (h *Handler) GetQuestions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=900")
+	setLongEdgeCache(w)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(config.ConfigJSON))
 }

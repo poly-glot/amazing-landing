@@ -21,6 +21,7 @@ with ES modules and WAAPI animations). Both are served as static files from the 
 - [Environment Variables](#environment-variables)
 - [Admin Panel](#admin-panel)
 - [API Reference](#api-reference)
+- [CDN Caching & Invalidation](#cdn-caching--invalidation)
 - [Design Decisions](#design-decisions)
 
 ---
@@ -471,6 +472,63 @@ All endpoints are under `/api/v1/survey/`. They are public (no auth required) as
 | `GET`   | `/api/v1/survey/email/preview/{id}` | Render email HTML for a saved email record (admin use).                     |
 
 Requests and responses use `application/x-www-form-urlencoded` for POST and JSON for GET responses.
+
+The four read-only `GET` endpoints (`/promotion/{slug}`, `/stores`, `/products`, `/questions`) are edge-cached at the
+Firebase Hosting (Fastly) CDN for 30 days. See [CDN Caching & Invalidation](#cdn-caching--invalidation) below.
+
+---
+
+## CDN Caching & Invalidation
+
+The four read-only survey endpoints are served from the Fastly edge to hide Cloud Run cold-start latency. The first user
+to hit a given edge POP after a deploy pays the origin round-trip (and any cold start); everyone after gets a sub-50 ms
+edge hit until the entry expires.
+
+**Cache headers** (set by `setLongEdgeCache` in `backend/internal/survey/cache.go`):
+
+```
+Cache-Control: public, max-age=300, s-maxage=2592000, stale-while-revalidate=86400
+Vary: Accept-Encoding
+```
+
+- `s-maxage=2592000` — Fastly holds the response for 30 days.
+- `max-age=300` — browsers re-check every 5 minutes.
+- `stale-while-revalidate=86400` — if the entry expires, one user gets stale while the CDN refreshes in background.
+
+Error responses (4xx / 5xx) are explicitly **not** cached — the helper is only called on the success path of each handler.
+
+### When to invalidate
+
+When an admin edits content via the admin panel and the change must go live before the 30-day TTL expires. If the change
+can wait, no action is needed, the cache simply ages out.
+
+### How to invalidate
+
+A new Firebase Hosting release purges the CDN cache for the entire site (including dynamic Cloud Run rewrites). From
+this repo:
+
+```bash
+# Build the frontend (creates frontend/dist) then deploy hosting only.
+cd frontend && npm run build && cd ..
+firebase deploy --only hosting:amazing-landing
+```
+
+Verify the cache was refreshed (first probe MISS, second HIT from the same edge POP):
+
+```bash
+curl -sI https://amazing-landing.junaid.guru/api/v1/survey/stores | grep -iE 'x-cache|cache-control'
+curl -sI https://amazing-landing.junaid.guru/api/v1/survey/stores | grep -iE 'x-cache|cache-control'
+```
+
+End-user browsers also re-check on their own within 5 minutes via `max-age=300`, so for non-urgent edits doing nothing
+is also acceptable.
+
+### Gotchas
+
+- A Cloud Run-only redeploy does **not** purge the CDN cache. The cache is keyed on the Firebase Hosting release, not
+  the upstream revision, only `firebase deploy --only hosting` triggers a release-driven purge.
+- Per-edge propagation: a single `curl` probe hits one edge POP. Other POPs may show `MISS` for a few seconds until they
+  too refresh. End users observe a fresh response on their next request regardless.
 
 ---
 
