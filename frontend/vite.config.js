@@ -59,6 +59,24 @@ function copyLegacy2015() {
   };
 }
 
+const RUNTIME_IMAGE_DIRS = ['images/products', 'images/voucher-products', 'carousel-images'];
+
+function copyRuntimeImages() {
+  return {
+    name: 'copy-runtime-images',
+    apply: 'build',
+    closeBundle() {
+      for (const dir of RUNTIME_IMAGE_DIRS) {
+        cpSync(
+          resolve(__dirname, 'assets', dir),
+          resolve(__dirname, 'dist/assets', dir),
+          { recursive: true },
+        );
+      }
+    },
+  };
+}
+
 /**
  * Minimal Vite plugin: resolves <!--@include: ./path --> directives in HTML.
  * Supports nested includes. Paths are relative to the file containing the directive.
@@ -89,7 +107,7 @@ function htmlInclude() {
 export default defineConfig({
   root: '.',
   publicDir: false,
-  plugins: [htmlInclude(), mockApi(), copyLegacy2015()],
+  plugins: [htmlInclude(), mockApi(), copyLegacy2015(), copyRuntimeImages()],
   server: {
     port: 3000,
     open: '/2026/desktop/index.html',

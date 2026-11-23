@@ -17,6 +17,10 @@ export function createCustomer() {
 
     capture_selection(question, answer) {
       if (!answer) return;
+      if (question === 'concern') {
+        [this.concern_1, this.concern_2] = answer;
+        return;
+      }
       this[question] = answer;
     },
 
