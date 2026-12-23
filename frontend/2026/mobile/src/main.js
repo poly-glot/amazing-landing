@@ -62,33 +62,54 @@ document.addEventListener('DOMContentLoaded', () => {
   wireCustomerForm();
 });
 
-// ── Promotion check (runs on window load) ───────────────────────────
+const PROMOTION_UNAVAILABLE_URL = 'https://uk.azadi.com/';
 
-window.addEventListener('load', () => {
-  api.getPromotion()
-    .then((p) => {
-      if (!p) { document.location = 'https://uk.azadi.com/'; return; }
+const LOADER_FADE_OUT = { display: 'none', duration: 300, easing: 'ease-out' };
 
-      api.getStores()
-        .then((s) => window.stores_map.update(s))
-        .catch((e) => console.error(e));
+loadBootData(api);
+window.addEventListener('load', removeLoader);
 
-      // Load admin-configured questions + products — required in production
-      api.getQuestions()
-        .then((config) => questionsMap.applyBackendConfig(config))
-        .catch(() => showConfigError('quiz questions'));
-      api.getProducts()
-        .then((products) => applyBackendProducts(products))
-        .catch(() => showConfigError('product recommendations'));
+function loadBootData({ getPromotion, getStores, getQuestions, getProducts }) {
+  const promotion = getPromotion();
+  const reportConfigError = (label) => () => showConfigErrorIfPromoted(promotion, label);
 
-      const loader = qs('#main-loader');
-      if (loader) {
-        animate(loader, { opacity: [0, 1] }, { display: 'none', duration: 300, easing: 'ease-out' })
-          .then(() => loader.remove());
-      }
-    })
-    .catch(() => { document.location = 'https://uk.azadi.com/'; });
-});
+  redirectUnlessPromoted(promotion);
+
+  getStores()
+    .then((stores) => window.stores_map.update(stores))
+    .catch((error) => console.error(error));
+
+  getQuestions()
+    .then((config) => questionsMap.applyBackendConfig(config))
+    .catch(reportConfigError('quiz questions'));
+
+  getProducts()
+    .then(applyBackendProducts)
+    .catch(reportConfigError('product recommendations'));
+}
+
+async function redirectUnlessPromoted(promotion) {
+  const activePromotion = await promotion.catch(() => null);
+  if (activePromotion) return;
+
+  document.location = PROMOTION_UNAVAILABLE_URL;
+}
+
+async function showConfigErrorIfPromoted(promotion, label) {
+  const activePromotion = await promotion.catch(() => null);
+  if (!activePromotion) return;
+
+  showConfigError(label);
+}
+
+async function removeLoader() {
+  const loader = qs('#main-loader');
+  if (!loader) return;
+
+  await animate(loader, { opacity: [0, 1] }, LOADER_FADE_OUT);
+
+  loader.remove();
+}
 
 // =====================================================================
 // Customer Form
