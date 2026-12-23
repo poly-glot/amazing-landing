@@ -70,36 +70,56 @@ document.addEventListener('DOMContentLoaded', () => {
   wireWindowLoad();
 });
 
-// ── Boot data (requested as soon as the module runs) ────────────────
+const PROMOTION_MISSING_URL = 'https://uk.azadi.com/';
+const PROMOTION_FAILED_URL  = 'https://www.azadi.com/';
 
-const promotion = api.getPromotion();
+const LOADER_FADE_OUT = { display: 'none', duration: 300, easing: 'ease-out' };
 
-promotion
-  .then((p) => { if (!p) document.location = 'https://uk.azadi.com/'; })
-  .catch(() => { document.location = 'https://www.azadi.com/'; });
+loadBootData(api);
+window.addEventListener('load', revealLanding);
 
-api.getStores()
-  .then((s) => window.stores_map.update(s))
-  .catch((e) => console.error(e));
+function loadBootData({ getPromotion, getStores, getQuestions, getProducts }) {
+  const promotion = getPromotion();
+  const reportConfigError = (label) => () => showConfigErrorIfPromoted(promotion, label);
 
-// Load admin-configured questions + products — required in production
-api.getQuestions()
-  .then((config) => questionsMap.applyBackendConfig(config))
-  .catch(() => showConfigErrorIfPromoted('quiz questions'));
-api.getProducts()
-  .then((products) => applyBackendProducts(products))
-  .catch(() => showConfigErrorIfPromoted('product recommendations'));
+  redirectUnlessPromoted(promotion);
 
-window.addEventListener('load', fadeOutLoader);
+  getStores()
+    .then((stores) => window.stores_map.update(stores))
+    .catch((error) => console.error(error));
 
-function fadeOutLoader() {
-  const loader = qs('#main-loader');
-  animate(loader, { opacity: [0, 1] }, { display: 'none', duration: 300, easing: 'ease-out' })
-    .then(() => { loader?.remove(); landing.animate(); });
+  getQuestions()
+    .then((config) => questionsMap.applyBackendConfig(config))
+    .catch(reportConfigError('quiz questions'));
+
+  getProducts()
+    .then(applyBackendProducts)
+    .catch(reportConfigError('product recommendations'));
 }
 
-function showConfigErrorIfPromoted(what) {
-  promotion.then((p) => { if (p) showConfigError(what); }, () => {});
+async function redirectUnlessPromoted(promotion) {
+  try {
+    if (await promotion) return;
+
+    document.location = PROMOTION_MISSING_URL;
+  } catch {
+    document.location = PROMOTION_FAILED_URL;
+  }
+}
+
+async function showConfigErrorIfPromoted(promotion, label) {
+  const activePromotion = await promotion.catch(() => null);
+  if (!activePromotion) return;
+
+  showConfigError(label);
+}
+
+async function revealLanding() {
+  const loader = qs('#main-loader');
+  await animate(loader, { opacity: [0, 1] }, LOADER_FADE_OUT);
+
+  loader?.remove();
+  landing.animate();
 }
 
 // =====================================================================

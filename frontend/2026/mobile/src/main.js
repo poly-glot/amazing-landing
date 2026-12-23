@@ -62,38 +62,53 @@ document.addEventListener('DOMContentLoaded', () => {
   wireCustomerForm();
 });
 
-// ── Boot data (requested as soon as the module runs) ────────────────
+const PROMOTION_UNAVAILABLE_URL = 'https://uk.azadi.com/';
 
-const promotion = api.getPromotion();
+const LOADER_FADE_OUT = { display: 'none', duration: 300, easing: 'ease-out' };
 
-promotion
-  .then((p) => { if (!p) document.location = 'https://uk.azadi.com/'; })
-  .catch(() => { document.location = 'https://uk.azadi.com/'; });
+loadBootData(api);
+window.addEventListener('load', removeLoader);
 
-api.getStores()
-  .then((s) => window.stores_map.update(s))
-  .catch((e) => console.error(e));
+function loadBootData({ getPromotion, getStores, getQuestions, getProducts }) {
+  const promotion = getPromotion();
+  const reportConfigError = (label) => () => showConfigErrorIfPromoted(promotion, label);
 
-// Load admin-configured questions + products — required in production
-api.getQuestions()
-  .then((config) => questionsMap.applyBackendConfig(config))
-  .catch(() => showConfigErrorIfPromoted('quiz questions'));
-api.getProducts()
-  .then((products) => applyBackendProducts(products))
-  .catch(() => showConfigErrorIfPromoted('product recommendations'));
+  redirectUnlessPromoted(promotion);
 
-window.addEventListener('load', fadeOutLoader);
+  getStores()
+    .then((stores) => window.stores_map.update(stores))
+    .catch((error) => console.error(error));
 
-function fadeOutLoader() {
+  getQuestions()
+    .then((config) => questionsMap.applyBackendConfig(config))
+    .catch(reportConfigError('quiz questions'));
+
+  getProducts()
+    .then(applyBackendProducts)
+    .catch(reportConfigError('product recommendations'));
+}
+
+async function redirectUnlessPromoted(promotion) {
+  const activePromotion = await promotion.catch(() => null);
+  if (activePromotion) return;
+
+  document.location = PROMOTION_UNAVAILABLE_URL;
+}
+
+async function showConfigErrorIfPromoted(promotion, label) {
+  const activePromotion = await promotion.catch(() => null);
+  if (!activePromotion) return;
+
+  showConfigError(label);
+}
+
+async function removeLoader() {
   const loader = qs('#main-loader');
   if (!loader) return;
 
-  animate(loader, { opacity: [0, 1] }, { display: 'none', duration: 300, easing: 'ease-out' })
-    .then(() => loader.remove());
-}
+  await animate(loader, { opacity: [0, 1] }, LOADER_FADE_OUT);
 
-function showConfigErrorIfPromoted(what) {
-  promotion.then((p) => { if (p) showConfigError(what); }, () => {});
+  loader.remove();
 }
 
 // =====================================================================
