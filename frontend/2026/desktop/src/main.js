@@ -70,31 +70,37 @@ document.addEventListener('DOMContentLoaded', () => {
   wireWindowLoad();
 });
 
-// ── Promotion check (runs on window load) ───────────────────────────
+// ── Boot data (requested as soon as the module runs) ────────────────
 
-window.addEventListener('load', () => {
-  api.getPromotion()
-    .then((p) => {
-      if (!p) { document.location = 'https://uk.azadi.com/'; return; }
+const promotion = api.getPromotion();
 
-      api.getStores()
-        .then((s) => window.stores_map.update(s))
-        .catch((e) => console.error(e));
+promotion
+  .then((p) => { if (!p) document.location = 'https://uk.azadi.com/'; })
+  .catch(() => { document.location = 'https://www.azadi.com/'; });
 
-      // Load admin-configured questions + products — required in production
-      api.getQuestions()
-        .then((config) => questionsMap.applyBackendConfig(config))
-        .catch(() => showConfigError('quiz questions'));
-      api.getProducts()
-        .then((products) => applyBackendProducts(products))
-        .catch(() => showConfigError('product recommendations'));
+api.getStores()
+  .then((s) => window.stores_map.update(s))
+  .catch((e) => console.error(e));
 
-      const loader = qs('#main-loader');
-      animate(loader, { opacity: [0, 1] }, { display: 'none', duration: 300, easing: 'ease-out' })
-        .then(() => { loader?.remove(); landing.animate(); });
-    })
-    .catch(() => { document.location = 'https://www.azadi.com/'; });
-});
+// Load admin-configured questions + products — required in production
+api.getQuestions()
+  .then((config) => questionsMap.applyBackendConfig(config))
+  .catch(() => showConfigErrorIfPromoted('quiz questions'));
+api.getProducts()
+  .then((products) => applyBackendProducts(products))
+  .catch(() => showConfigErrorIfPromoted('product recommendations'));
+
+window.addEventListener('load', fadeOutLoader);
+
+function fadeOutLoader() {
+  const loader = qs('#main-loader');
+  animate(loader, { opacity: [0, 1] }, { display: 'none', duration: 300, easing: 'ease-out' })
+    .then(() => { loader?.remove(); landing.animate(); });
+}
+
+function showConfigErrorIfPromoted(what) {
+  promotion.then((p) => { if (p) showConfigError(what); }, () => {});
+}
 
 // =====================================================================
 // Customer Form
